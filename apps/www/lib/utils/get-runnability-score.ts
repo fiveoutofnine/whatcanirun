@@ -1,3 +1,5 @@
+import { isMemoryReliable } from './memory-reliability';
+
 /** Compute a composite runnability score (0–1) from decode, prefill, and memory metrics. */
 const getRunnabilityScore = ({
   decodeTpsMean,
@@ -40,10 +42,8 @@ const getRunnabilityScore = ({
   const decodeScore = normalizeDecode(decodeTpsMean);
   const prefillScore = normalizePrefill(prefillTpsMean);
 
-  const unreliableMemory =
-    (runtimeName === 'llama.cpp' && harnessVersion.localeCompare('0.1.16') <= 0) ||
-    (osName.toLowerCase() !== 'macos' && harnessVersion.localeCompare('0.1.19') < 0);
-  if (unreliableMemory) return 0.65 * decodeScore + 0.35 * prefillScore;
+  if (!isMemoryReliable(harnessVersion, runtimeName, osName))
+    return 0.65 * decodeScore + 0.35 * prefillScore;
 
   const estimatedPeakRssMb = (fileSizeBytes || 0) / (1024 * 1024) + 512;
   const effectivePeakRssMb = peakRssMb || estimatedPeakRssMb;
