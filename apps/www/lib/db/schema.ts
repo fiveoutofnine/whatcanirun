@@ -15,6 +15,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
+import { isMemoryReliableSql } from '@/lib/db/memory-reliability';
 import enumToPgEnum from '@/lib/utils/enum-to-pg-enum';
 import { getModelGroupKeySql, getModelSourceSql } from '@/lib/utils/model-grouping';
 
@@ -385,6 +386,8 @@ function getLatestModelGroupMetadata(qb: any) {
     .as('latest_model_group_metadata');
 }
 
+const reliableMemory = isMemoryReliableSql(runs.harnessVersion, runs.runtimeName, devices.osName);
+
 export const view__model_stats_by_device = pgMaterializedView('view__model_stats_by_device').as(
   (qb) => {
     const latestModelGroupMetadata = getLatestModelGroupMetadata(qb);
@@ -439,16 +442,14 @@ export const view__model_stats_by_device = pgMaterializedView('view__model_stats
         // and non-macOS readings (harnessVersion < 0.1.19) which report system RAM, not VRAM
         avgIdleRssMb: sql<number>`
           COALESCE(AVG(
-            CASE WHEN NOT (${runs.runtimeName} = 'llama.cpp' AND ${runs.harnessVersion} <= '0.1.16')
-              AND NOT (LOWER(${devices.osName}) != 'macos' AND ${runs.harnessVersion} < '0.1.19')
+            CASE WHEN ${reliableMemory}
               THEN ${trials.idleRssMb}
             END
           ), 0)
         `.as('avg_idle_rss_mb'),
         avgPeakRssMb: sql<number>`
           COALESCE(AVG(
-            CASE WHEN NOT (${runs.runtimeName} = 'llama.cpp' AND ${runs.harnessVersion} <= '0.1.16')
-              AND NOT (LOWER(${devices.osName}) != 'macos' AND ${runs.harnessVersion} < '0.1.19')
+            CASE WHEN ${reliableMemory}
               THEN ${trials.peakRssMb}
             END
           ), 0)
@@ -457,8 +458,7 @@ export const view__model_stats_by_device = pgMaterializedView('view__model_stats
           CASE
           -- When reliable memory data exists, use full formula (decode + prefill + memory)
           WHEN AVG(
-            CASE WHEN NOT (${runs.runtimeName} = 'llama.cpp' AND ${runs.harnessVersion} <= '0.1.16')
-              AND NOT (LOWER(${devices.osName}) != 'macos' AND ${runs.harnessVersion} < '0.1.19')
+            CASE WHEN ${reliableMemory}
               THEN ${trials.peakRssMb}
             END
           ) IS NOT NULL THEN
@@ -481,8 +481,7 @@ export const view__model_stats_by_device = pgMaterializedView('view__model_stats
             -- 716.8 = 0.7 * 1024: only ~70% of device RAM is usable headroom
             -- Peak RSS falls back to file-size estimate when bugged readings are excluded
             + 0.30 * GREATEST(0, 1.0 - COALESCE(
-                AVG(CASE WHEN NOT (${runs.runtimeName} = 'llama.cpp' AND ${runs.harnessVersion} <= '0.1.16')
-                  AND NOT (LOWER(${devices.osName}) != 'macos' AND ${runs.harnessVersion} < '0.1.19')
+                AVG(CASE WHEN ${reliableMemory}
                   THEN ${trials.peakRssMb}
                 END),
                 ${latestModelGroupMetadata.modelFileSizeBytes} / (1024.0 * 1024.0) + 512.0
@@ -574,8 +573,7 @@ export const view__model_device_summary = pgMaterializedView('view__model_device
         compositeScore: sql<number>`(
           CASE
           WHEN AVG(
-            CASE WHEN NOT (${runs.runtimeName} = 'llama.cpp' AND ${runs.harnessVersion} <= '0.1.16')
-              AND NOT (LOWER(${devices.osName}) != 'macos' AND ${runs.harnessVersion} < '0.1.19')
+            CASE WHEN ${reliableMemory}
               THEN ${trials.peakRssMb}
             END
           ) IS NOT NULL THEN
@@ -596,8 +594,7 @@ export const view__model_device_summary = pgMaterializedView('view__model_device
               ELSE 0.2 * AVG(${trials.prefillTps}) / 200.0
             END)
             + 0.30 * GREATEST(0, 1.0 - COALESCE(
-                AVG(CASE WHEN NOT (${runs.runtimeName} = 'llama.cpp' AND ${runs.harnessVersion} <= '0.1.16')
-                  AND NOT (LOWER(${devices.osName}) != 'macos' AND ${runs.harnessVersion} < '0.1.19')
+                AVG(CASE WHEN ${reliableMemory}
                   THEN ${trials.peakRssMb}
                 END),
                 ${latestModelGroupMetadata.modelFileSizeBytes} / (1024.0 * 1024.0) + 512.0
