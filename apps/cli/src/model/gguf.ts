@@ -29,7 +29,8 @@ const FILE_TYPE_QUANT: Record<number, string> = {
   3: 'q4_1',
   // 4, 5: deprecated Q4_2, Q4_3
   7: 'q8_0',
-  8: 'q8_1',
+  8: 'q5_0',
+  9: 'q5_1',
   10: 'q2_k',
   11: 'q3_k_s',
   12: 'q3_k_m',
