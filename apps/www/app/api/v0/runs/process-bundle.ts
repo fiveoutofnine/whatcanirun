@@ -1,3 +1,4 @@
+import { isVersionLessThan } from './version';
 import type { Manifest, Results } from '@whatcanirun/shared';
 import { validateManifest, validateResults } from '@whatcanirun/shared';
 import { and, eq, sql } from 'drizzle-orm';
@@ -138,7 +139,7 @@ export async function processBundle(input: ProcessBundleInput): Promise<ProcessB
   const devOsName = truncate(dev.os_name)!;
   const devOsVersion = truncate(dev.os_version)!;
   const isMac = devOsName.toLowerCase() === 'macos';
-  const isOldHarness = manifest.harness.version < '0.1.19';
+  const isOldHarness = isVersionLessThan(manifest.harness.version, '0.1.19');
 
   // Old harness (< 0.1.19) stored GPU count in `gpu_cores`; real CUDA cores
   // unknown. New harness sends real CUDA cores in `gpu_cores` and explicit
